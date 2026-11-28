@@ -32,7 +32,6 @@ export function loadSfx(): void {
   for (const name of new Set(eventFile.values())) {
     loadClip(`sfx/${name}.opus`).then((c) => { clips.set(name, c); }, (e: unknown) => console.warn(`sfx ${name}: ${String(e)}`));
   }
-  renderPad().then((c) => { pad = c; }, (e: unknown) => console.warn(`audio: ${String(e)}`));
 }
 
 /** Plays a named event's sample (js/game.js playSfx); a still-loading sample is silent. */
@@ -95,7 +94,17 @@ let unlocked = false;
 export function unlock(): void { unlocked = true; }
 
 /** Each frame: the pad starts once it is rendered, the mixer runs and a press came. */
+let __bedsStarted = false;
+function startBeds(): void {
+  if (__bedsStarted) return;
+  __bedsStarted = true;
+  void (async () => {
+    renderPad().then((c) => { pad = c; }, (e: unknown) => console.warn(`audio: ${String(e)}`));
+  })();
+}
+
 export function update(): void {
+  startBeds();
   if (context.state !== "running" || !pad || padStarted || !unlocked) return;
   padStarted = true;
   try { playClip(pad, { bus: "music", gain: 0.5, loop: true }); } catch { padStarted = false; }
