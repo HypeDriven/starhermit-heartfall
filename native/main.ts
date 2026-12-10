@@ -20,8 +20,9 @@ import "./classic.ts";
 import { clipboard, frame, levelSettings, onFixedUpdate, onQuit, onRender, onResume, onStart, onSuspend, onUpdate, setFixedRate } from "starhermit:engine";
 import { onAction } from "starhermit:input";
 import * as ui from "starhermit:ui";
-import { requestSignIn } from "starhermit:platform";
-import { Content as C, RNG, Rules as R, type Cfg, type Command, type GameEvent, type Level, type State } from "./classic.ts";
+import { onPlayerChange, requestSignIn } from "starhermit:platform";
+import { storage } from "starhermit:storage";
+import { Content as C, RNG, Rules as R, Tournament as T, type TourState, type Cfg, type Command, type GameEvent, type Level, type State } from "./classic.ts";
 import * as audio from "./audio.ts";
 import { N, pt, tr } from "./i18n.ts";
 import * as platform from "./platform.ts";
@@ -30,8 +31,8 @@ import { drawScreens } from "./screens.ts";
 import { initStyles, applyLook as styleLook } from "./style.ts";
 import * as table from "./table.ts";
 
-export type Mode = "learn" | "journey" | "daily" | "practice" | "challenge";
-export type ScreenName = "title" | "modes" | "learn" | "journey" | "daily" | "practice" | "challenge" | "help" | "play";
+export type Mode = "learn" | "journey" | "daily" | "practice" | "challenge" | "tournament";
+export type ScreenName = "title" | "modes" | "learn" | "journey" | "daily" | "practice" | "challenge" | "tournament" | "help" | "record" | "play";
 export const app = {
   screen: "title" as ScreenName,
   /** Frame the screen opened on (the press that opened it must not also act on it). */
@@ -49,8 +50,37 @@ export interface Session {
   mode: Mode; id: string | number; level: Level; game: State;
   passSel: number[]; hintCard: number | null; undoStack: string[];
   resultsShown: boolean; lessonDone: boolean; met: boolean | null;
+  fromSavedTable: boolean;
 }
 export let sess: Session | null = null;
+export const practicePassCycles = [
+  { label: N("Rotate passes"), cycle: ["left", "right", "across", "none"] },
+  { label: N("Always left"), cycle: ["left"] },
+  { label: N("Always right"), cycle: ["right"] },
+  { label: N("No passing"), cycle: ["none"] },
+];
+/** Fast AI (on by default; pause menu): the AI seats play 150 ms apart instead of 450. */
+export const pace = { fast: true };
+const aiDelay = (): number => (pace.fast ? 150 : 450);
+export const practiceRules = { pass: 0, shooterBonus: false, jackDiamonds: false, queenBreaksHearts: false };
+
+/** The championship in progress (null: none). Lives for the session; leaving to the title ends it. */
+export let tour: TourState | null = null;
+export const tourSetup = { target: 1, opponents: 3, matches: 0 };
+export const tourMatchChoices = [3, 1];
+export const tourOpponents = [N("Easy"), N("Normal"), N("Hard"), N("Mixed")];
+const TOUR_LEVELS = ["easy", "normal", "hard"];
+
+const TABLE_SLOT = "parked-table";
+interface SavedTable {
+  v: 1;
+  mode: Mode;
+  id: string | number;
+  game: string;
+  passSel: number[];
+  undoStack: string[];
+}
+export let savedTable: SavedTable | null = null;
 /** The results card's leaderboard line (null: hidden), re-read in the current language. */
 export let lbLine: (() => string) | null = null;
 /** Play time: fixed steps while a match runs unpaused (ms). */
@@ -99,6 +129,7 @@ function firstFocus(name: ScreenName): string | null {
     case "daily": return `row-${dailyDates()[0]}`;
     case "practice": return "row-casual";
     case "challenge": return "row-c1";
+    case "tournament": return "tournament-start";
     default: return null;
   }
 }
@@ -130,20 +161,52 @@ function levelFor(mode: Mode, id: string | number): Level {
   return C.CHALLENGES.find((c) => c.id === id)!;
 }
 
-export function startPlay(mode: Mode, id: string | number): void {
+export function startPlay(mode: Mode, id: string | number, previousRules?: Cfg): void {
   const level = levelFor(mode, id);
   let cfg = (level.cfg ?? level) as Cfg;
+  if (mode === "practice") cfg = previousRules ?? {
+    ...cfg,
+    passCycle: practicePassCycles[practiceRules.pass]!.cycle,
+    eclipseRule: practiceRules.shooterBonus ? "self" : "others",
+    jackDiamonds: practiceRules.jackDiamonds,
+    queenBreaksHearts: practiceRules.queenBreaksHearts,
+  };
   if (cfg.seed === undefined) cfg = { ...cfg, seed: RNG.hashString("heartfall-" + mode + "-" + (cfg.id || id)) };
   const game = R.createGame(cfg);
-  sess = { mode, id, level, game, passSel: [], hintCard: null, undoStack: [], resultsShown: false, lessonDone: false, met: null };
+  sess = { mode, id, level, game, passSel: [], hintCard: null, undoStack: [], resultsShown: false, lessonDone: false, met: null, fromSavedTable: false };
   if (mode === "learn" && level.fixture) {
     level.fixture(sess.game); // deterministic fixture overwrites the dealt state
     sess.game.events = [];
   }
+  openTable();
+}
+
+/** Starts a championship at the chosen target and opponents, then its first match. */
+export function startTournament(): void {
+  const levels = tourSetup.opponents === 3 ? TOUR_LEVELS : [0, 1, 2].map(() => TOUR_LEVELS[tourSetup.opponents]!);
+  const seats = [{ name: "You", kind: "human" as const }, ...levels.map((level, i) => ({ name: C.seatName(i + 1), kind: "ai" as const, level }))];
+  tour = T.create({ seats, target: T.TARGETS[tourSetup.target]!, matches: tourMatchChoices[tourSetup.matches]!, seed: RNG.hashString("heartfall-tournament-" + Math.floor(platform.nowMs() / 1000)) });
+  startTournamentMatch();
+}
+/** The next match of the championship. */
+export function startTournamentMatch(): void {
+  if (!tour || tour.complete) return;
+  audio.play("ui-click");
+  const r = T.startMatch(tour);
+  if (!r.ok || !r.state.game) return;
+  const game = r.state.game;
+  tour = { ...r.state, game: null };
+  const level: Level = { id: "tournament-" + (tour.results.length + 1), name: "Championship" };
+  sess = { mode: "tournament", id: level.id, level, game, passSel: [], hintCard: null, undoStack: [], resultsShown: false, lessonDone: false, met: null, fromSavedTable: false };
+  openTable();
+}
+
+function openTable(): void {
+  lastQueens = sess ? sess.game.stats.queensTaken[0]! : 0;
   app.paused = false;
   lbLine = null;
   toastState.text = null;
-  nextAiAt = playMs + 450;
+  nextAiAt = playMs + aiDelay();
   table.reset();
   if (app.screen !== "play") navStack.push(app.screen);
   show("play");
@@ -154,6 +217,7 @@ export function startPlay(mode: Mode, id: string | number): void {
 export function levelTitle(): string {
   if (!sess) return "Heartfall";
   const level = sess.level;
+  if (sess.mode === "tournament" && tour) return tr("Championship · match {n} of {total}", { n: Math.min(tour.results.length + 1, tour.matchCount), total: tour.matchCount });
   if (sess.mode === "daily") return tr("Daily {date}", { date: (level.date as string) || String(sess.id) });
   const name = level.name || level.title;
   return name ? tr(name) : "Heartfall";
@@ -177,8 +241,10 @@ export function objectiveText(): string {
   if (g.phase === "pass") {
     const dirs: Record<string, string> = { left: tr("to the left"), right: tr("to the right"), across: tr("across") };
     const dir = dirs[g.passDir] ?? "";
-    return g.cfg.passCount === 1 ? tr("Pass 1 card {dir}.", { dir }) : tr("Pass {n} cards {dir}.", { n: g.cfg.passCount, dir });
+    const base = g.cfg.passCount === 1 ? tr("Pass 1 card {dir}.", { dir }) : tr("Pass {n} cards {dir}.", { n: g.cfg.passCount, dir });
+    return g.round === 1 && sess!.mode !== "learn" ? `${base} ${tr("Hearts and the Q♠ (shown in red) cost points.")}` : base;
   }
+  if (g.phase === "play" && sess!.mode === "learn" && sess!.level.goal?.kind === "undo") return tr("Play a card, then press Undo to take it back.");
   if (g.phase === "play") return g.actor === 0 ? tr("Your turn — play a card.") : tr("{seat} is thinking…", { seat: seatLabel(g.actor) });
   return tr("Match over.");
 }
@@ -188,8 +254,23 @@ function simPaused(): boolean {
   return app.paused || app.screen !== "play" || !sess || sess.lessonDone || sess.game.phase === "done";
 }
 
+let lastQueens = 0;
 function after(events: GameEvent[]): void {
   table.onEvents(events);
+  let queenToast = false;
+  if (sess && sess.mode !== "learn") {
+    const q = sess.game.stats.queensTaken[0]!;
+    if (q > lastQueens) { queenToast = true; toast(() => tr("You took the Q♠ — pass it away next time.")); }
+    lastQueens = q;
+  }
+  const won = events.find((e) => e.type === "trick" && (e.points as number) > 0);
+  if (won && !queenToast && sess && sess.mode !== "learn") toast(() => tr("{seat} takes the trick: +{n}", { seat: seatLabel(won.winner as number), n: won.points as number }));
+  const end = events.find((e) => e.type === "round-end");
+  if (end && sess && sess.game.phase !== "done") {
+    const pts = end.points as number[];
+    const n = end.round as number;
+    toast(() => tr("Round {n} scored: {scores}", { n, scores: pts.map((v, i) => `${seatLabel(i)} +${v}`).join(" · ") }));
+  }
   if (sess && sess.game.phase === "done" && !sess.resultsShown) {
     sess.resultsShown = true;
     showResults();
@@ -202,6 +283,7 @@ function aiStep(): void {
   const g = sess.game;
   if (g.phase === "pass" && g.passes[0] === null && g.actor === 0) return; // waiting for the player's pass
   if (g.phase === "play" && g.actor === 0) return; // waiting for the player's play
+  if (sess.mode === "tournament" && tour) g.cfg.ai = { level: tour.seats[g.actor]!.level };
   const cmd = R.aiChoose(g, g.actor);
   if (!cmd) return;
   const r = R.applyCommand(g, cmd);
@@ -209,7 +291,7 @@ function aiStep(): void {
   sess.game = r.state;
   audio.playEvents(r.events, 0);
   if (sess.game.phase === "play" && sess.game.actor === 0) audio.play("turn-prompt");
-  nextAiAt = playMs + 450;
+  nextAiAt = playMs + aiDelay();
   after(r.events);
 }
 
@@ -224,9 +306,18 @@ export function passSelected(): void {
   if (!r.ok) { audio.play("invalid"); toast(() => (r.reason ? reasonText(r.reason) : tr("Cannot pass those."))); return; }
   sess.game = r.state; sess.passSel = []; sess.hintCard = null;
   audio.play("card-pass");
-  nextAiAt = playMs + 450;
+  nextAiAt = playMs + aiDelay();
   checkLessonComplete("pass", r.events);
   after(r.events);
+}
+
+/** One tap: the suggested three cards are selected and passed (modes without Hint). */
+export function quickPass(): void {
+  if (!sess || sess.lessonDone || simPaused() || sess.game.phase !== "pass" || sess.game.passes[0]) return;
+  const h = R.hint(sess.game, 0);
+  if (!h || h.kind !== "pass") return;
+  sess.passSel = (h.cards ?? []).slice();
+  passSelected();
 }
 
 /** A card of the hand pressed (js/game.js onHandClick): select it for the pass, or play it. */
@@ -251,7 +342,7 @@ export function handCard(card: number): void {
     sess.game = r.state; sess.hintCard = null;
     audio.play("card-play");
     audio.playEvents(r.events, 0);
-    nextAiAt = playMs + 450;
+    nextAiAt = playMs + aiDelay();
     checkLessonComplete("play", r.events);
     after(r.events);
   }
@@ -275,7 +366,7 @@ export function doUndo(): void {
   sess.game = R.deserialize(prev);
   sess.passSel = []; sess.hintCard = null;
   audio.play("undo");
-  nextAiAt = playMs + 450;
+  nextAiAt = playMs + aiDelay();
   table.reset();
   checkLessonComplete("undo", []);
 }
@@ -341,6 +432,11 @@ export function goalText(): string {
 function awardAchievements(g: State): void {
   const p = platform.getDoc().progress;
   const won = g.terminal!.winners.indexOf(0) >= 0;
+  const record = p.stats.recorded;
+  if (won) record.wins++;
+  else record.losses++;
+  record.eclipseCount += g.stats.eclipses[0]!;
+  record.totalScore += g.matchScores[0]!;
   p.stats.played++;
   p.stats.winStreak = won ? p.stats.winStreak + 1 : 0;
   const newly: string[] = [];
@@ -374,8 +470,13 @@ function showResults(): void {
     if (s.met) markDone(s.mode, s.level.id);
   }
   if (s.mode === "daily") markDone("daily", (s.level.date as string) || String(s.id));
+  if (s.fromSavedTable) {
+    storage.remove(TABLE_SLOT);
+    savedTable = null;
+  }
   awardAchievements(g);
   postToLeaderboard(g);
+  if (s.mode === "tournament" && tour) tour = T.recordMatch(tour, g).state;
   app.focusNext = "btn-again";
   app.openedFrame = frame().frame;
   announce(won ? tr("You win the table.") : tr("{seat} takes the table.", { seat: seatLabel(t.winner) }));
@@ -399,10 +500,48 @@ function postToLeaderboard(g: State): void {
   });
 }
 
-export function playAgain(): void { if (sess) { audio.play("ui-click"); startPlay(sess.mode, sess.id); } }
+export function playAgain(): void {
+  if (sess?.mode === "tournament") { if (tour?.complete) { tour = null; startTournament(); } else startTournamentMatch(); return; } if (sess) { audio.play("ui-click"); startPlay(sess.mode, sess.id, sess.game.cfg); } }
+
+function readSavedTable(): void {
+  savedTable = null;
+  try {
+    const raw = storage.getText(TABLE_SLOT);
+    if (!raw) return;
+    const data = JSON.parse(raw) as SavedTable;
+    if (data.v === 1 && levelFor(data.mode, data.id) && !R.deserialize(data.game).terminal) savedTable = data;
+  } catch (e) { console.warn(`Could not read the saved table: ${String(e)}`); }
+}
+
+export function resumeSavedTable(): void {
+  if (!savedTable) return;
+  const { mode, id, game, passSel, undoStack } = savedTable;
+  sess = {
+    mode, id, level: levelFor(mode, id), game: R.deserialize(game),
+    passSel: passSel.slice(), undoStack: undoStack.slice(), hintCard: null,
+    resultsShown: false, lessonDone: false, met: null, fromSavedTable: true,
+  };
+  openTable();
+}
+
+export function parkTable(): void {
+  if (!sess || !canPause()) return;
+  if (sess.mode === "tournament") { leaveToTitle(); return; }
+  const { mode, id, game, passSel, undoStack } = sess;
+  const snapshot: SavedTable = { v: 1, mode, id, game: R.serialize(game), passSel: passSel.slice(), undoStack: undoStack.slice(-8) };
+  try { storage.set(TABLE_SLOT, JSON.stringify(snapshot)); }
+  catch (e) {
+    console.warn(`Could not save the table: ${String(e)}`);
+    toast(() => tr("Could not save the table."));
+    return;
+  }
+  savedTable = snapshot;
+  leaveToTitle();
+}
 export function leaveToTitle(): void {
   audio.play("ui-back");
   sess = null;
+  tour = null;
   app.paused = false;
   navStack.length = 0;
   show("title", "btn-play");
@@ -462,6 +601,7 @@ onStart(() => {
   setFixedRate(60);
   initStyles();
   platform.initPlatform();
+  readSavedTable();
   platform.onSignedOut(() => accountNotice(pt("signedOut")));
   platform.syncTime();
   audio.loadSfx();
@@ -469,6 +609,7 @@ onStart(() => {
   applyLook();
   show("title", "btn-play");
 });
+onPlayerChange(() => readSavedTable());
 onSuspend(() => { suspended = true; platform.flush(); });
 onResume(() => { suspended = false; });
 onQuit(() => { platform.flush(); });

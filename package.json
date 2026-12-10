@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "test": "npm run test:unit && npm run test:native",
-    "test:unit": "node tests/rules-sanity.mjs && node tests/lesson-check.mjs && node --test tests/store.test.mjs tests/i18n.test.mjs",
+    "test:unit": "node tests/rules-sanity.mjs && node tests/lesson-check.mjs && node --test tests/store.test.mjs tests/tournament.test.mjs tests/i18n.test.mjs",
     "test:native": "node tests/native.mjs",
     "test:browser": "node tools/browser-play.mjs .",
     "package": "node tools/package-web.mjs",

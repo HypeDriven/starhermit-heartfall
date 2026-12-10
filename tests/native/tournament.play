@@ -1,0 +1,44 @@
+# Tournament: the setup screen, its choices, a championship's first table, and leaving.
+until 300 =Play
+frames 100
+click =Play
+until 60 Modes
+frames 10
+expect Four seats, three matches, one champion.
+click =Tournament
+until 60 Three matches at a four-seat table.
+frames 10
+expect Target score · 50
+click =Target score · 50
+frames 5
+expect Target score · 75
+expect Matches · 3
+click =Matches · 3
+frames 5
+expect Matches · 1
+expect One match at a four-seat table.
+click =Matches · 1
+frames 5
+expect Matches · 3
+expect Three matches at a four-seat table.
+click =Opponents · Mixed
+frames 5
+expect Opponents · Easy
+save tournament-setup
+click =Start championship
+until 90 Championship · match 1 of 3
+frames 30
+expect You: 0
+save tournament-table
+click =Quick pass
+frames 90
+save tournament-passed
+key Escape 1
+until 60 =Paused
+frames 8
+expect Fast AI · On
+click =Fast AI · On
+frames 5
+expect Fast AI · Off
+click =Save and leave
+until 120 =Play

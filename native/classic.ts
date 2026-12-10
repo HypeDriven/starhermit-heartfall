@@ -6,13 +6,13 @@
 // module's exports.
 import { loadClassic } from "starhermit:script";
 
-for (const f of ["js/rng.js", "js/rules.js", "js/content.js", "js/store.js"]) loadClassic(f);
+for (const f of ["js/rng.js", "js/rules.js", "js/content.js", "js/store.js", "js/tournament.js"]) loadClassic(f);
 
 // -- The shapes this client reads -------------------------------------------------
 export type Phase = "pass" | "play" | "done";
 export interface Cfg {
   id?: string; name?: string; seed?: number; players: number; threshold: number; passCount: number;
-  passCycle: string[]; eclipseRule: string; ai: { level: string }; [key: string]: unknown;
+  passCycle: string[]; eclipseRule: string; jackDiamonds?: boolean; queenBreaksHearts?: boolean; ai: { level: string }; [key: string]: unknown;
 }
 export interface Goal { type: string; value: number }
 export interface Terminal { reason: string; winner: number; winners: number[]; scores: number[] }
@@ -36,7 +36,10 @@ export interface Level {
 export interface Progress {
   learn: Record<string, boolean>; journey: Record<string, boolean>; challenge: Record<string, boolean>;
   daily: Record<string, boolean>; achievements: Record<string, boolean>;
-  stats: { played: number; winStreak: number };
+  stats: {
+    played: number; winStreak: number;
+    recorded: { wins: number; losses: number; eclipseCount: number; totalScore: number };
+  };
 }
 export interface Doc { v: number; progress: Progress }
 
@@ -56,6 +59,7 @@ interface RulesApi {
 }
 interface ContentApi {
   seatName(seat: number): string;
+  PERSONAS: { name: string; tag: string }[];
   GOAL_TEXT: Record<string, string>;
   JOURNEY: (Level & Cfg & { goal: Goal })[];
   CHALLENGES: (Level & Cfg & { goal: Goal })[];
@@ -73,10 +77,26 @@ interface StoreApi {
   mergeProgress(a: Progress, b: Progress): Progress;
   mergeDocs(a: unknown, b: unknown): Doc | null;
 }
+export interface TourSeat { name: string; kind: "human" | "ai"; level: string }
+export interface TourResult { match: number; reason: string; winners: number[]; scores: number[]; points: number[]; rounds: number }
+export interface TourState {
+  v: number; seed: number; target: number; matchCount: number; seats: TourSeat[]; results: TourResult[]; game: State | null; complete: boolean;
+}
+export interface TourRow { seat: number; name: string; kind: string; points: number; total: number; wins: number; rank: number }
+interface TournamentApi {
+  create(o: { seats: Partial<TourSeat>[]; target?: number; matches?: number; seed?: number }): TourState;
+  matchConfig(t: TourState, index: number): Cfg;
+  startMatch(t: TourState): { ok: boolean; state: TourState };
+  recordMatch(t: TourState, game: State): { ok: boolean; state: TourState };
+  standings(t: TourState): TourRow[];
+  champions(t: TourState): number[];
+  TARGETS: number[]; LEVELS: string[];
+}
 const g = globalThis as unknown as {
-  HFRules: RulesApi; HFContent: ContentApi; HFRNG: RngApi; HFStore: StoreApi;
+  HFRules: RulesApi; HFContent: ContentApi; HFRNG: RngApi; HFStore: StoreApi; HFTournament: TournamentApi;
 };
 export const Rules = g.HFRules;
 export const Content = g.HFContent;
 export const RNG = g.HFRNG;
 export const Store = g.HFStore;
+export const Tournament = g.HFTournament;

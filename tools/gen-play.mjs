@@ -81,6 +81,20 @@ const name = (c) => R.cardName(c);
     'frames 10',
     'expect You: 0',
     'save journey-again',
+    'key Escape 1',
+    'until 60 =Paused',
+    'frames 8',
+    'click =Save and leave',
+    'until 120 =Play',
+    'frames 8',
+    'click =Table record',
+    'until 90 Matches played: 1',
+    `expect Wins: ${won ? 1 : 0}`,
+    `expect Losses: ${won ? 0 : 1}`,
+    `expect Win rate: ${won ? 100 : 0}%`,
+    `expect Average finishing score: ${t.scores[0].toFixed(1)}`,
+    'frames 8',
+    'save journey-record',
   );
   writeFileSync(join(root, 'tests/native/journey.play'), lines.join('\n') + '\n');
   console.log(`journey.play: ${s.round} rounds, ${plays} plays, ${won ? 'won' : 'lost'} ${t.scores.join('/')}`);

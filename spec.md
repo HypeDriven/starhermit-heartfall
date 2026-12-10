@@ -17,7 +17,7 @@ burns out — unless you can take *every* penalty and turn the night inside out.
 | Genre | Trick-taking card game (Hearts family), single-player vs. AI |
 | Players | 1 human (seat 0) + 1–3 AI seats; tables of 2, 3 or 4 |
 | Session length | 90 s (a Learn lesson) to ~12 min (a 100-point Journey match); one round is ~60–90 s |
-| Platforms | A StarHermit engine script game (engine 1.55.0, host API 1.55): played natively by the StarHermit client and in browsers by the engine's web runtime, desktop and mobile, portrait and landscape; offline-capable |
+| Platforms | A StarHermit engine script game (engine 1.62.0, host API 1.62): played natively by the StarHermit client and in browsers by the engine's web runtime, desktop and mobile, portrait and landscape; offline-capable |
 | Rendering | `starhermit:draw` for the painted table, its light, fireflies, seat labels and trick cards (faces painted once into `starhermit:canvas` canvases); `starhermit:ui` (immediate mode) for every screen, the HUD, the hand and the overlays. Looks per graphics level (§8) |
 | Audio | `starhermit:audio`: 20 authored Opus one-shots on the effects/interface buses + the ambient pad, rendered once into a seamless loop, on the music bus |
 | Persistence | The runtime's save (`starhermit:storage` `saves`): progress on the device and, signed in, in the player's cloud slot |
@@ -26,10 +26,10 @@ burns out — unless you can take *every* penalty and turn the night inside out.
 
 | Path | Contents |
 |---|---|
-| `starhermit.txt` | Manifest: name, description, owner, `server=score-script.js`, version, contentVersion, cover, `launch=index.html`, `engine.*` (api 1, entry `native/main.ts`, version 1.55.0, minor 32, capabilities platform/storage/clipboard), `control.*` keys and `engine.gamepad.*` pads |
+| `starhermit.txt` | Manifest: name, description, owner, `server=score-script.js`, version, contentVersion, cover, `launch=index.html`, `engine.*` (api 1, entry `native/main.ts`, version 1.62.0, minor 62, capabilities platform/storage/clipboard), `control.*` keys and `engine.gamepad.*` pads |
 | `index.html`, `starhermit-files.json` | The engine's web loader and file index, written by `npm run package` (`starhermit package --web .`); never edited by hand |
 | `native/main.ts` | Entry: navigation, the match session (passes, plays, AI seats on fixed steps, hint/undo, lesson goals), results, achievements, leaderboard posting, input actions, lifecycle |
-| `native/screens.ts` | Every screen and overlay as `starhermit:ui`: title, modes, the five lists, Help, the play HUD and hand, pause / lesson / results overlays, toasts |
+| `native/screens.ts` | Every screen and overlay as `starhermit:ui`: title, modes, the lists, tournament setup, Help, the play HUD and hand, pause / lesson / results overlays, toasts |
 | `native/table.ts` | The painted table, title atmosphere, seat labels, trick cards and hand-card faces (`starhermit:draw`, `starhermit:canvas`) |
 | `native/style.ts`, `assets/ui-style.json`, `tools/ui-style.css` | The UI theme and styles: the old `css/style.css` rewritten class-based (`tools/ui-style.css`) and converted with `starhermit css` (`npm run css`) |
 | `native/quality.ts` | The browser build's graphics presets keyed by the runtime's quality tier and level |
@@ -38,12 +38,13 @@ burns out — unless you can take *every* penalty and turn the night inside out.
 | `native/i18n.ts`, `native/classic.ts` | Locale from the runtime's interface language; the classic scripts loaded with `loadClassic` and typed |
 | `js/rng.js`, `js/rules.js`, `js/content.js` | `HFRNG`, `HFRules` (the whole rules contract, AI, hints), `HFContent` (stages, challenges, practice, dailies, lessons, achievements) — unchanged from the browser build |
 | `js/store.js` | `HFStore`: the pure save model (fresh progress, engine save, browser-save migration, conflict merge) |
+| `js/tournament.js` | `HFTournament`: the four-seat championship model (seats, standings, command validation, replayable JSON) |
 | `assets/strings.json` | Translation tables (English keys) in nine locales, read by the engine's `strings`; the account and leaderboard lines are the engine's `starhermit.*` keys |
 | `score-script.js` | The platform script (`server=`): range-checks a finished match's winning margin and posts it to the `margin` board |
 | `server.js` | Local dev static file server (left out of the package) |
 | `sfx/` | 20 Opus clips + `manifest.json` (event → file, read at start) + `manifest.txt`/`manifest.md` (left out of the package) |
 | `assets/` | `keyart.webp`, `table.webp`, `table-graded.webp` (baked by `tools/bake-art.mjs`), `eclipse.webp`, `ui-style.json` |
-| `tests/` | `rules-sanity.mjs`, `lesson-check.mjs`, `store.test.mjs`, `i18n.test.mjs`, `native.mjs` + `native/*.play` |
+| `tests/` | `rules-sanity.mjs`, `lesson-check.mjs`, `store.test.mjs`, `tournament.test.mjs`, `i18n.test.mjs`, `native.mjs` + `native/*.play`, `tests/playtest/` |
 | `tools/` | `package-web.mjs`, `css.mjs`, `bake-art.mjs`, `gen-play.mjs` (generates the play scripts from the rules), `browser-play.mjs` (Chrome on the GPU) |
 
 ---
@@ -91,10 +92,12 @@ hearts. Lowest score when someone reaches 25 wins." Illegal taps never silently 
 `invalid` and raise a toast naming the reason ("must-follow-suit", "Select 3 cards to pass.").
 **Help** on the title screen restates the loop, the controls and the tie-break order.
 
-**Session shape.** Pick a table → pass 3 cards (unless the round's direction is `none`) →
-13 tricks with 450 ms of AI thinking between plays → round scored, next hand dealt → repeat
-until a seat reaches the threshold → results overlay with per-seat totals, the goal line, and
-**Play again** / **Leave to title**.
+**Session shape.** Pick a table → pass 3 cards (unless the round's direction is `none`; modes
+without Hint offer **Quick pass**) → 13 tricks, with AI seats 150 ms apart while Fast AI is on
+(the default) or 450 ms apart when it is off → round scored, next hand dealt → repeat until a
+seat reaches the threshold → results overlay with per-seat totals, "Lowest score wins.", the
+hearts and Q♠ you took, the goal line, and **Play again** / **Leave to title**. A tournament
+offers **Next match** or **New championship** instead of Play again.
 
 **The emotional beat.** Being void in the led suit while holding the Nightshade Queen. The build
 is shaped around making that moment legible: `queen-taken` is a deep deliberate thud, the Queen
@@ -223,10 +226,11 @@ Every mode is a `cfg` handed to the same `createGame`; nothing else differs.
 | **Journey** | `JOURNEY` (40 rows) | 2–4 seats, 25–100 pts, `easy → normal → hard` | Hint + Undo *(see limitations)* | Per-stage goal | `progress.journey[id]` |
 | **Daily** | `dailyConfig(date)` | 7 rotating rulesets, last 7 UTC days listed | Hint only by config | Win | `progress.daily[date]` |
 | **Practice** | `PRACTICE` (3) | Casual / Apprentice / Expert, 50 / 75 / 100 pts | Hint + Undo | Win | not tracked |
+| **Tournament** | `js/tournament.js` | Four seats (you + three AI). Target 50 by default (25–150); Matches 3 or 1 (default 3); opponents Easy, Normal, Hard or Mixed | none (Quick pass in place of Hint) | Highest championship total | match stats only |
 | **Challenge** | `CHALLENGES` (6) | Six constrained tables | none by config | Per-challenge goal | `progress.challenge[id]` |
 
 **Learn** (6 lessons): follow the suit → pass three cards → duck the points → dump the Queen →
-catch the Eclipse → second chances (undo). Lessons 1 and 3–6 overwrite the dealt state with an
+catch the Eclipse → second chances. Lesson 6's objective is "Play a card, then press Undo to take it back." Lessons 1 and 3–6 overwrite the dealt state with an
 authored fixture; lesson 2 uses a real pass phase. `checkLessonComplete` detects the goal kind
 (`play`, `pass`, `duck`, `queen-dump`, `eclipse`, `undo`); ducking wrongly toasts "You took the
 trick — try to stay out of it." and lets you retry.
@@ -246,6 +250,28 @@ for a given date is identical. The list shows today plus the six previous days, 
 shoot the moon then win) · Sprint Night (25 points, hard) · Three's Company (3 seats, 17 cards,
 hard) · Clean Hands (no passing, no hints, win under 15) · Moon Marathon (150 points, hard).
 
+**Practice.** The three tables (Casual, Apprentice, Expert) sit above the rule rows: passing
+(rotate, always left, always right, or none), eclipse scoring (opponents +26 or shooter −26),
+J♦ scores −10, and Q♠ breaks hearts. Hint and Undo stay on.
+
+**Tournament.** Setup cycles three rows: target score (25, 50, 75, 100 or 150; default 50),
+matches (3 or 1; default 3) and opponents (Easy, Normal, Hard or Mixed = Easy/Normal/Hard, each
+seat at its own level; default Mixed). The lead follows the matches row: three matches, or one
+match, at a four-seat table; a win earns 3 championship points and second place 1. You and three
+AI seats then play that many full matches to the chosen target. The pass cycle rotates left,
+right, across, hold. A match winner earns 3 championship points (ties each 3), the second-lowest
+score 1, others 0; standings break ties on lower total penalty score, then seat order. Each
+finished match shows its scores, "Lowest score wins.", the hearts and Q♠ you took, "You earned N
+championship points this match." (singular when N is 1) and standings labelled championship
+points against penalty points, then "Next match". After the last match the champion is named and
+"New championship" restarts. Hint and Undo are off. In their place the pass step offers Quick
+pass (the suggested cards, one tap). Pause offers Fast AI (on by default: AI seats play 150 ms
+apart, or 450 ms when it is off), Settings and Save and leave. A championship is not parked, so
+Save and leave returns to the title. `HFTournament` (pure, JSON state, command validation per
+seat controller, `recordMatch` for host-driven tables) models human and AI seats; the client
+seats only the local player, since a remote-peer seat needs a networking service the engine
+build does not have. Matches count in Table record and the match achievements.
+
 **Unlocks.** All stages, challenges and dailies are open from the start; progress marks are
 records, not gates. `THEMES` carries `unlockStars` thresholds (0/12/30/55/85) that no code
 currently reads — themes are selected by the level's `theme` field.
@@ -259,6 +285,7 @@ currently reads — themes are selected by the level's `theme` field.
 | Card, pass phase | Click; Tab/arrows + Enter/Space | Tap | D-pad focus + South | Toggle selection (max `passCount`); `card-select`; over the max → `invalid` + "Only 3 cards." |
 | Card, play phase | Click; Enter/Space | Tap | South | Play if legal (`card-play`); illegal → `invalid` + a toast naming the rule |
 | Pass n/3 button | Click / Enter | Tap | South | Submits when the count matches, else `invalid` + toast |
+| Quick pass | Click / Enter | Tap | South | Non-assist modes, during the pass: selects the suggested pass and submits it |
 | Hint (`control.hint`) | `H` or the Hint button | Hint button | West (X) | Suggest a card or pass set + reason toast (Practice/Learn) |
 | Undo (`control.undo`) | `U` or the Undo button | Undo button | North (Y) | Restore the previous snapshot (Practice/Learn); empty stack → `invalid` |
 | Pause (`control.pause`) | `Escape` or the ❚❚ button | ❚❚ button (44×44, top right) | Start | Toggle the pause overlay; Back (Escape, East) also closes it |
@@ -271,21 +298,24 @@ Learn; a list: its first row), so keyboard and gamepad players start where the p
 
 **Input locking.** Hand input and the assists are ignored while the pause overlay is open, while
 the results or lesson overlay is up, when the screen is not `play`, and when it is not your turn.
-The table's clock (the AI seats' 450 ms between plays) runs on the runtime's fixed steps (60 a
-second) only while a match is live and unpaused, so pausing, leaving the screen or a suspended
-window never plays on without you. Presses on widgets are collected while the frame's UI is built
-and acted on after it.
+The table's clock (the AI seats' 150 ms between plays with Fast AI on, or 450 ms when it is off)
+runs on the runtime's fixed steps (60 a second) only while a match is live and unpaused, so
+pausing, leaving the screen or a suspended window never plays on without you. Presses on widgets
+are collected while the frame's UI is built and acted on after it.
 
 **Feedback for every input.** Selection = a `#ffd54a` outline; hint = a `#7fd4ff` outline;
 illegal = dimmed at 50 % opacity *before* you tap and `invalid` + a toast if you tap anyway;
 the active seat is `#f7c948` in both the score row and the painted table; the objective line
-always names the current expectation.
+always names the current expectation. On the first pass of a round outside Learn, that line adds
+"Hearts and the Q♠ (shown in red) cost points." A scored trick toasts "{seat} takes the trick:
++N", unless you just took the Q♠, which toasts "You took the Q♠ — pass it away next time." A
+scored round that is not the end of the match toasts "Round N scored" with each seat's points.
 
 ---
 
 ## 7. Screens and UI flow
 
-`app.screen` names one of nine screens; `navTo` pushes the nav stack, `navBack` pops it and
+`app.screen` names one of eleven screens (title, modes, the five lists, tournament, help, record and play); `navTo` pushes the nav stack, `navBack` pops it and
 `leaveToTitle` ends the session and returns to the title. Settings (title and pause menu) opens
 the runtime's Options (`openMenu()`), which replaced the old Settings screen.
 
@@ -294,12 +324,14 @@ title ─Play→ modes ─┬→ learn ──→ play(learn)
   ├→ daily          ├→ journey ─→ play(journey)
   ├→ journey        ├→ daily ───→ play(daily)
   ├→ Settings (Options) ├→ practice → play(practice)
-  └→ help           └→ challenge→ play(challenge)
+  └→ help           ├→ tournament → play(tournament)
+                    └→ challenge→ play(challenge)
 
 play ─Escape/❚❚/Start→ pause overlay ─┬→ Resume → play
+                                     ├→ Fast AI (on by default)
                                      ├→ Settings (Options)
-                                     └→ Leave to title → title
-play ─match end→ results overlay ─┬→ Play again → play
+                                     └→ Save and leave → title
+play ─match end→ results overlay ─┬→ Play again / Next match / New championship → play
                                   └→ Leave to title → title
 play(learn) ─goal met→ lesson overlay ─┬→ Next lesson
                                        └→ Back to lessons
@@ -309,14 +341,22 @@ play(learn) ─goal met→ lesson overlay ─┬→ Next lesson
 screens have a 58 px bar (44×44 ← and the heading) over a body that scrolls when taller than the
 window. The play screen draws the table over the whole window; the HUD (level title, objective,
 score row, wrapping on narrow windows) is anchored top-centre, the ❚❚ button top-right, the
-actions over the hand bottom-centre, the toast at 46 % height. Seat labels keep clear of the
-HUD bands (last frame's rectangles) and inside the window.
+actions over the hand bottom-centre, and the toast just above the hand. The score block opens
+with "Lowest score wins · match ends at N points". On round 1, before hearts break, the painted
+round line reads "Round 1 · lowest score wins"; after the break it reads "Round n · hearts
+broken". Phones centre that line under the scores; wider windows put it at the top left. Seat
+labels keep clear of the HUD bands (last frame's rectangles) and inside the window. AI seats
+show a persona tag under the name, clamped inside the window. On windows at least 1000 px wide,
+during play, the lower left lists the cards played this round by suit.
 
-**Phones** (≤ 700 px wide): cards are 44×62 with a −16 px overlap; on wider windows 74×98 with
-−18 px. The step between cards shrinks further when a hand would not fit the width, and each
-card's rank and suit sit in the strip that shows. **Short landscape** (≤ 500 px tall): the HUD
-compacts (17/13 px text, smaller buttons, closer to the edges). Overlays (pause, lesson, results)
-are modal dialogs covering the window; their content scrolls when taller than it.
+**Phones** (≤ 700 px wide): more than nine cards sit in two rows of 60×84; nine or fewer are
+44×62 with a −16 px overlap. On wider windows cards are 74×98 with −18 px. The step between
+cards shrinks further when a hand would not fit the width, and each card's rank and suit sit in
+the strip that shows. **Short landscape** (≤ 500 px tall): the HUD compacts (17/13 px text,
+smaller buttons, closer to the edges). Overlays (pause, lesson, results) are modal dialogs
+covering the window; their content scrolls when taller than it. The pause overlay offers Resume,
+Fast AI (on by default), Settings and Save and leave. Toasts (a trick's "+N", a round recap, the
+Q♠ warning, rejections) sit above the hand so they do not cover the trick.
 
 ---
 
@@ -345,8 +385,8 @@ buttons, hairline `--line` rules between list rows — no bevels except the pain
 48 px; card faces 20 px desktop / 14 px mobile; canvas text 15 px seat labels, 26 px trick cards,
 13 px round line. The cover wordmark is letter-spaced DejaVu Serif Bold.
 
-**Motion.** Quiet and ambient: no card tweening, no shuffle animation. Game timing is the 450 ms
-gap between AI plays that lets you read each card as it lands, plus a 2.2 s toast dwell. At
+**Motion.** Quiet and ambient: no card tweening, no shuffle animation. Game timing is the gap
+between AI plays — 150 ms with Fast AI on, 450 ms when it is off — plus a 2.2 s toast dwell. At
 levels with ambient motion the lamp light breathes; fireflies drift whenever the level has them;
 with detailed cards, hand cards lift 6 px on hover and selected/hinted cards sit raised. All of
 it stops under the runtime's reduced-motion setting (fireflies then stand still).
@@ -478,7 +518,7 @@ glyphs plus suit symbols in every locale.
   The runtime's high contrast forces the UI's colours (hand cards drop their gradients).
 * **Reduced motion / larger text / UI size.** The runtime's settings: reduced motion stills the
   lamp, fireflies and card lifts; text size and interface size scale the UI and the table.
-* **Target sizes.** ❚❚ and ← are 44×44. Phone cards are 44×62, overlapped (Known limitations #4).
+* **Target sizes.** ❚❚ and ← are 44×44. A long phone hand uses two rows of 60×84; a short one stays 44×62, overlapped (Known limitations #4).
 * **Colour independence.** Legality reads as opacity, selection and hints as outlines, the active
   seat as colour *and* the objective text — no state is colour-only.
 
@@ -556,7 +596,9 @@ The pad renders 8,000 samples a frame until done. The package is ~1.2 MB.
   its results by the hint, clicking cards by name and the Pass button, then Play again),
   `lessons.play` (all six lessons by their actions, Hint in the pass lesson, U in the undo
   lesson), `screens.play` (title, Help with the effective keys, Options via Settings, the Daily
-  and Challenge lists, Practice's Hint / Pass / U undo, the pause menu by Escape, Resume, Leave).
+  and Challenge lists, Practice's Hint / Pass / U undo, the pause menu by Escape, Resume, Leave),
+  and the other `tests/native/*.play` scripts (`tournament.play` cycles Matches and checks the
+  lead, `practice-table-phone.play`, `tier-bench.play`).
 
 **Browser** (`npm run test:browser`, Chrome on the GPU via `~/games/tools/gpu-chrome.mjs`): the
 packaged loader at 1366×768, a phone 390×844 at DPR 3 and the phone sideways — Enter through
@@ -594,13 +636,15 @@ screen. `~/games/tools/engine-web-smoke.mjs` checks start-up at desktop and phon
 
 ## 16. Known limitations
 
-1. **Unshown content stays English.** Stage intros, lesson body texts, theme names and persona
-   tags exist in `js/content.js` but no screen displays them, so they have no translations.
+1. **Some authored copy stays off screen.** Stage intros, lesson body texts and theme names exist
+   in `js/content.js` but no screen displays them. Persona tags are drawn under AI seat names and
+   are translated.
 2. **Leaderboard margins are client-reported** (range-checked by `score-script.js`, not replay
    verified); achievements are local progress marks with no screen listing them.
 3. **The tagline is upright**: the engine's UI has no italic faces.
-4. **Overlapping phone cards are under the 44 px touch target**: a 13-card hand overlaps by 16 px,
-   exposing a 28 px strip per inner card. Legible, but tight.
+4. **A short phone hand still overlaps.** More than nine cards on a window ≤ 700 px wide sit in
+   two rows (60×84). Nine or fewer stay one row at 44×62, overlapped by 16 px, so an inner card
+   shows a 28 px strip. Legible, but under the 44 px touch target.
 5. **Themes are decorative data only.** All five `THEMES` palettes are authored and assigned per
    level, but nothing reads them.
 6. **`heart-taken.opus` is unbound** (a reserved accent with no trigger).
@@ -634,14 +678,12 @@ The string tables include complete regional variants for `fr-BE`, `de-BE`, `en-S
 
 <!-- regional-localization:end -->
 
-## Engine 1.55.0
+## Engine 1.62.0
 
-Browser play uses the StarHermit 1.55.0 web runtime on WebGPU, or WebGL 2 where WebGPU is missing. Automatic ray-traced shadows are enabled on supported Vulkan devices, with mapped-shadow fallbacks elsewhere. Packaging creates block-compressed runtime textures and compressed glTF copies, retaining original image fallbacks.
+The game pins StarHermit 1.62.0 (host API minor 62). Browser play uses that web runtime on WebGPU, or WebGL 2 where WebGPU is missing. `engine.pipelines=async` keeps pipeline creation off the frame, including the 1.57 hold of up to 10 seconds. `engine.ray_tracing=auto` and `engine.textures.compress=bc` are unchanged. Packaging writes block-compressed texture copies and keeps the original images. The help screen replays through retained native UI while its contents, options, layout and key bindings are unchanged. Native play retains the engine's synchronous pipeline behavior.
 
-The help screen replays through retained native UI while its contents, options, layout and key bindings are unchanged.
+No manifest memory limit is set, so 1.62 derives the gpu, mesh, image, heap and instance budgets from the device and the graphics level, and fits file textures to that level (the table plate, key art and eclipse image). Canvas card faces are not fitted. `engine.limits.instances` and the higher 1.61 ceilings are not raised: the table is 2D and stays inside the standing caps. Per-level `engine.limits.at` lines are not set.
 
-Browser rendering uses the engine's asynchronous pipeline creation so newly encountered materials do not stall the page. Native play retains the engine's synchronous pipeline behavior.
+Reviewed and not adopted, because this is a 2D card table with no 3D scene, weather, volumes, models or rooms: 1.57 volume-layer veiling, view-ray fades and `renderer.capabilities.sceneColor`; 1.58 rain, sky override, aerial functions, lens flare, near-field bokeh, exposure readback, spot-shadow atlas, penumbra and surface hooks; 1.59 `input.deviceOrientation()` and motion sensors (portrait and landscape already follow the window); 1.60 `starhermit:runs`, DataTexture region uploads, search lists, context menus, model residency and `starhermit:rooms`.
 
-On engine 1.53.0 and later, browser play through WebGL 2 compiles a frame's shader programs together and holds that frame until they are linked, blends skinned meshes in one pass, reuses the window pass's depth, and uses a hardware WebGL 2 context when WebGPU's adapter is software.
-
-On engine 1.55.0 (host API minor 55), slow devices get the engine's resolution and quality budget at the lowest graphics levels.
+On engine 1.53.0 and later, browser play through WebGL 2 compiles a frame's shader programs together and holds that frame until they are linked, blends skinned meshes in one pass, reuses the window pass's depth, and uses a hardware WebGL 2 context when WebGPU's adapter is software. Slow devices still get the engine's resolution and quality budget at the lowest graphics levels.

@@ -211,7 +211,7 @@ export function drawTableBack(): void {
 /** HUD bands (window pixels) the seat labels keep clear of. */
 export interface Band { l: number; t: number; r: number; b: number }
 /** Seat labels, the current trick and the round line, over the plate. */
-export function drawTableFront(g: State, top: Band | null, bottom: Band | null, roundLine: string, seatLabel: (p: number) => string): void {
+export function drawTableFront(g: State, top: Band | null, bottom: Band | null, roundLine: string, seatLabel: (p: number) => string, seatTag: (p: number) => string = () => ""): void {
   const f = frame();
   const W = f.width, H = f.height, k = ui.preferences().scale;
   const L = look;
@@ -230,6 +230,25 @@ export function drawTableFront(g: State, top: Band | null, bottom: Band | null, 
     if (bottom && ly > bottom.t - 12 * k && lx + half > bottom.l && lx - half < bottom.r) ly = bottom.t - 16 * k;
     seatName(label, lx, ly, tw, g.phase === "play" && g.actor === p, k);
     ui.target(label, { x: lx - tw / 2, y: ly - size / 2, width: tw, height: size }, { role: "label" });
+    const tag = seatTag(p);
+    if (tag) {
+      const ts = 11 * k;
+      const tgw = draw.measureText(tag, __l10nDrawOptions({ size: ts })).width;
+      draw.text(tag, Math.max(4 * k, Math.min(W - tgw - 4 * k, lx - tgw / 2)), ly + (detailed ? 18 : 12) * k, __l10nDrawOptions({ size: ts, color: "#9fb3d6" }));
+    }
+  }
+  // Wide windows: the cards played this round, by suit (a card counter for the hand).
+  if (W / k >= 1000 && g.phase !== "pass") {
+    const played = new Set<number>();
+    for (const t of g.taken) for (const c of t) played.add(c);
+    for (const e of g.trick) played.add(e.card);
+    const glyphs = ["♠", "♥", "♦", "♣"];
+    const ts = 13 * k;
+    for (let su = 0; su < 4; su++) {
+      const ranks: string[] = [];
+      for (let r = 0; r < 13; r++) if (played.has(su * 13 + r)) { const n = R.cardName(su * 13 + r); ranks.push(n.slice(0, n.length - 1)); }
+      draw.text(`${glyphs[su]} ${ranks.join(" ") || "–"}`, 16 * k, H - (150 - su * 20) * k, __l10nDrawOptions({ size: ts, color: su === 1 || su === 2 ? "#d98a80" : "#9fb3d6" }));
+    }
   }
   // The current trick around the centre.
   for (const e of g.trick) {
@@ -238,7 +257,11 @@ export function drawTableFront(g: State, top: Band | null, bottom: Band | null, 
     const tilt = detailed ? ((((e.card * 37) % 9) - 4) * Math.PI) / 180 : 0;
     trickCard(e.card, cx, cy, tilt, k);
   }
-  draw.text(roundLine, 12 * k, 12 * k, __l10nDrawOptions({ size: 13 * k, color: "#cfe0ff" }));
+  if (W / k <= 700 && top) {
+    // Phones: the round line sits centred under the scores, clear of the level title.
+    const rw = draw.measureText(roundLine, __l10nDrawOptions({ size: 12 * k })).width;
+    draw.text(roundLine, (W - rw) / 2, top.b + 4 * k, __l10nDrawOptions({ size: 12 * k, color: "#cfe0ff" }));
+  } else draw.text(roundLine, 12 * k, 12 * k, __l10nDrawOptions({ size: 13 * k, color: "#cfe0ff" }));
 }
 
 /** A seat's name: a pill with Card detail, gold when active (glowing with Bloom), else a drop shadow. */

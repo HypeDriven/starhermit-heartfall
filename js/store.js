@@ -21,7 +21,7 @@
   var MODES = ['learn', 'journey', 'challenge', 'daily'];
 
   function defaultProgress() {
-    return { learn: {}, journey: {}, challenge: {}, daily: {}, achievements: {}, stats: { played: 0, winStreak: 0 } };
+    return { learn: {}, journey: {}, challenge: {}, daily: {}, achievements: {}, stats: { played: 0, winStreak: 0, recorded: { wins: 0, losses: 0, eclipseCount: 0, totalScore: 0 } } };
   }
   function isObj(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
 
@@ -36,6 +36,12 @@
     if (isObj(q.stats)) {
       if (typeof q.stats.played === 'number' && isFinite(q.stats.played)) p.stats.played = Math.max(0, Math.floor(q.stats.played));
       if (typeof q.stats.winStreak === 'number' && isFinite(q.stats.winStreak)) p.stats.winStreak = Math.max(0, Math.floor(q.stats.winStreak));
+      if (isObj(q.stats.recorded)) {
+        Object.keys(p.stats.recorded).forEach(function (key) {
+          var value = q.stats.recorded[key];
+          if (Number.isSafeInteger(value) && (key === 'totalScore' || value >= 0)) p.stats.recorded[key] = value;
+        });
+      }
     }
     return p;
   }
@@ -61,6 +67,10 @@
       Object.keys(b[k]).forEach(function (id) { a[k][id] = true; });
     });
     a.stats.played = Math.max(a.stats.played, b.stats.played);
+    // These totals share one sample. Keep a whole record to avoid counting
+    // the same completed games twice when two device saves overlap.
+    var ar = a.stats.recorded, br = b.stats.recorded;
+    if (br.wins + br.losses > ar.wins + ar.losses) a.stats.recorded = br;
     return a;
   }
   /** Two saves' data (engine format): progress merged; null when neither is one. */

@@ -25,6 +25,7 @@
   var SUIT_GLYPHS = ['\u2660', '\u2665', '\u2666', '\u2663'];
   var RANK_NAMES = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
   var QUEEN_SPADES = 10;
+  var JACK_DIAMONDS = 2 * 13 + 9;
   var ECLIPSE_POINTS = 26;
 
   function cardSuit(id) { return Math.floor(id / 13); }
@@ -35,6 +36,7 @@
     return id === QUEEN_SPADES ? 13 : 0;
   }
   function isPenalty(id) { return penaltyOf(id) > 0; }
+  function bonusOf(id, cfg) { return cfg.jackDiamonds && id === JACK_DIAMONDS ? -10 : 0; }
 
   var TERMINAL = {
     THRESHOLD: 'threshold',
@@ -346,7 +348,7 @@
     s.trick.push({ p: p, card: cmd.card });
     s.events.push({ type: 'play', p: p, card: cmd.card });
     if (cmd.card === QUEEN_SPADES) s.events.push({ type: 'queen', p: p });
-    if (cardSuit(cmd.card) === 1 && !s.heartsBroken) {
+    if (!s.heartsBroken && (cardSuit(cmd.card) === 1 || (s.cfg.queenBreaksHearts && cmd.card === QUEEN_SPADES))) {
       s.heartsBroken = true;
       s.events.push({ type: 'hearts-broken' });
     }
@@ -362,7 +364,7 @@
       var winner = s.trick[winIdx].p;
       var cards = s.trick.map(function (e) { return e.card; });
       var pts = 0;
-      cards.forEach(function (c) { pts += penaltyOf(c); });
+      cards.forEach(function (c) { pts += penaltyOf(c) + bonusOf(c, s.cfg); });
       for (i = 0; i < cards.length; i++) s.taken[winner].push(cards[i]);
       s.stats.tricksWon[winner]++;
       cards.forEach(function (c) {
@@ -405,7 +407,13 @@
       }
       s.events.push({ type: 'eclipse', p: eclipseBy, rule: s.cfg.eclipseRule });
     }
-    for (p = 0; p < n; p++) s.matchScores[p] += final[p];
+    for (p = 0; p < n; p++) {
+      // The bonus is independent of capturing every penalty card.
+      var bonus = s.taken[p].reduce(function (a, c) { return a + bonusOf(c, s.cfg); }, 0);
+      raw[p] += bonus;
+      final[p] += bonus;
+      s.matchScores[p] += final[p];
+    }
     s.roundSummaries.push({
       round: s.round, rawPoints: raw, points: final, hearts: hearts,
       eclipseBy: eclipseBy >= 0 ? eclipseBy : null, scores: s.matchScores.slice()
@@ -480,6 +488,7 @@
         if (suit === 1) score += rank;
         if (rank >= 11) score += 4;
       }
+      if (bonusOf(c, state.cfg)) score -= 25;
       score += rng.next(); // seeded tie-break variety
       return { c: c, score: score };
     });
@@ -496,7 +505,7 @@
 
     var hand = state.hands[seat];
     var trick = state.trick;
-    var trickPts = trick.reduce(function (a, e) { return a + penaltyOf(e.card); }, 0);
+    var trickPts = trick.reduce(function (a, e) { return a + penaltyOf(e.card) + bonusOf(e.card, state.cfg); }, 0);
 
     if (trick.length > 0) {
       var ledSuit = cardSuit(trick[0].card);
@@ -512,9 +521,10 @@
           if (under.length) return maxRank(under);
           return maxRank(follow);
         }
+        var winners = follow.filter(function (c) { return cardRank(c) > high; });
+        if (winners.length && trickPts < 0) return lastToAct ? minRank(winners) : maxRank(winners);
         if (under.length) return maxRank(under);
         // Must take it (or could win cheaply): take with the lowest winner.
-        var winners = follow.filter(function (c) { return cardRank(c) > high; });
         if (winners.length && lastToAct && trickPts === 0) return minRank(winners);
         return minRank(winners.length ? winners : follow);
       }
@@ -542,6 +552,7 @@
 
   function dumpValue(state, hand, c) {
     if (c === QUEEN_SPADES) return 100;
+    if (bonusOf(c, state.cfg)) return -10;
     var suit = cardSuit(c), rank = cardRank(c);
     if (suit === 0 && rank >= 11) return 60 + rank; // K♠/A♠
     if (suit === 1) return 30 + rank;               // hearts, high first
@@ -578,7 +589,7 @@
           : cardSuit(card) === 1 ? 'You are void — shed a heart.'
           : 'You are void — discard your most dangerous card.';
       } else {
-        var pts = t.reduce(function (a, e) { return a + penaltyOf(e.card); }, 0);
+        var pts = t.reduce(function (a, e) { return a + penaltyOf(e.card) + bonusOf(e.card, state.cfg); }, 0);
         why2 = pts > 0 ? 'Duck under — let someone else eat the points.' : 'Follow suit, low and safe.';
       }
       return { kind: 'play', card: card, why: why2 };

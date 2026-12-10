@@ -1,0 +1,57 @@
+# 390×844 at DPR 3. Select Practice rules by touch and park a right-pass table.
+# viewport 390x844@3
+until 600 =Play
+frames 12
+touch =Play
+until 120 Modes
+frames 12
+touch =Practice
+until 120 Three tables.
+frames 12
+touch =Passing · Rotate passes
+until 60 =Passing · Always left
+frames 6
+touch =Passing · Always left
+until 60 =Passing · Always right
+frames 6
+touch =Eclipse scoring · Opponents +26
+until 60 =Eclipse scoring · Shooter −26
+frames 6
+touch =J♦ scores −10 · Off
+until 60 =J♦ scores −10 · On
+frames 6
+touch =Q♠ breaks hearts · Off
+until 60 =Q♠ breaks hearts · On
+frames 6
+save practice-rules
+touch =Casual
+until 120 Pass 3 cards to the right.
+frames 8
+touch =Hint
+until 60 =Pass 3/3
+frames 8
+touch =Pause game
+until 60 =Paused
+frames 8
+touch =Save and leave
+until 90 =Resume saved table
+frames 8
+touch =Resume saved table
+until 120 =Pass 3/3
+expect Pass 3 cards to the right.
+frames 8
+save resumed-pass
+touch =Pass 3/3
+until 300 Your turn
+frames 8
+touch =Pause game
+until 60 =Paused
+frames 8
+touch =Save and leave
+until 90 =Resume saved table
+frames 10
+touch =Table record
+until 90 Matches played: 0
+expect Eclipses taken: 0
+frames 8
+save fresh-record

@@ -30,14 +30,14 @@ import { frame } from "starhermit:engine";
 import * as draw from "starhermit:draw";
 import * as ui from "starhermit:ui";
 import { bindingLabel } from "starhermit:input";
-import { Content as C, Rules as R } from "./classic.ts";
+import { Content as C, Rules as R, Tournament as T } from "./classic.ts";
 import * as audio from "./audio.ts";
 import { N, tr, pt } from "./i18n.ts";
 import * as platform from "./platform.ts";
 import {
   app, assistsOn, copyInvite, dailyDates, doHint, doUndo, exitLearn, goalText, handCard, hasNextLesson,
-  lbLine, leaveToTitle, levelTitle, navBack, navTo, nextLesson, objectiveText, passSelected, playAgain, seatLabel,
-  sess, setPaused, signIn, startPlay, toastState, type Mode, type ScreenName,
+  lbLine, leaveToTitle, pace, levelTitle, navBack, navTo, nextLesson, objectiveText, parkTable, passSelected, quickPass, playAgain, practicePassCycles, practiceRules, resumeSavedTable, savedTable, seatLabel,
+  sess, setPaused, signIn, startPlay, startTournament, tour, tourMatchChoices, tourOpponents, tourSetup, toastState, type Mode, type ScreenName,
 } from "./main.ts";
 import { COLORS } from "./style.ts";
 import * as table from "./table.ts";
@@ -95,7 +95,9 @@ function drawScreensImmediate(): void {
       case "title": titleScreen(L); break;
       case "modes": modesScreen(L); break;
       case "learn": case "journey": case "daily": case "practice": case "challenge": listScreen(L, app.screen); break;
+      case "tournament": tournamentScreen(L); break;
       case "help": helpScreen(L); break;
+      case "record": recordScreen(L); break;
       case "play": if (sess) playScreen(L); break;
     }
   }, { width: L.lw, height: L.lh, spacing: 0 });
@@ -142,13 +144,15 @@ function titleScreen(L: Layout): void {
     gap(L.shortLand ? 14 : 34);
     ui.column("menu", () => {
       button({ id: "btn-play", text: tr("Play"), style: ["btn-big"], width: bigW, act: () => { audio.play("ui-click"); navTo("modes"); } });
+      if (savedTable) button({ id: "btn-resume-table", text: tr("Resume saved table"), style: ["btn"], width: bigW, act: resumeSavedTable });
       subrow("sub1", menuW, 17,
         { id: "btn-daily", text: tr("Daily Challenge"), style: ["btn"], act: () => { audio.play("ui-click"); navTo("daily"); } },
         { id: "btn-journey", text: tr("Journey"), style: ["btn"], act: () => { audio.play("ui-click"); navTo("journey"); } });
       subrow("sub2", menuW, 9,
         { id: "btn-settings", text: tr("Settings"), style: ["btn"], act: () => { audio.play("ui-click"); __l10nOptions(); } },
         { id: "btn-help", text: tr("Help"), style: ["btn"], act: () => { audio.play("ui-click"); navTo("help"); } });
-    }, { align: "center", spacing: 10 });
+      button({ id: "btn-record", text: tr("Table record"), style: ["btn"], act: () => { audio.play("ui-click"); navTo("record"); } });
+    }, { align: "center", spacing: L.shortLand ? 4 : 10 });
   }, { align: "center", width: L.lw, spacing: 0 });
 }
 /** css .subrow: two buttons held apart by `gaps` 8 px gaps (the empty spans between them), centred. */
@@ -177,6 +181,7 @@ const MODES: { mode: Mode; name: string; desc: string }[] = [
   { mode: "journey", name: N("Journey"), desc: N("An authored path through 40 stages.") },
   { mode: "daily", name: N("Daily Challenge"), desc: N("One shared table for everyone, today only.") },
   { mode: "practice", name: N("Practice"), desc: N("Select your difficulty. Undo and hints allowed.") },
+  { mode: "tournament", name: N("Tournament"), desc: N("Four seats, three matches, one champion.") },
   { mode: "challenge", name: N("Challenge"), desc: N("Six constrained tables with their own rules.") },
 ];
 function modesScreen(L: Layout): void {
@@ -193,9 +198,10 @@ function modesScreen(L: Layout): void {
   });
 }
 
-function listScreen(L: Layout, mode: Mode): void {
+type ListMode = Exclude<Mode, "tournament">;
+function listScreen(L: Layout, mode: ListMode): void {
   const p = platform.getDoc().progress;
-  const heads: Record<Mode, [string, string]> = {
+  const heads: Record<ListMode, [string, string]> = {
     learn: [N("Learn"), N("Six lessons. Each one isolates a single rule; perform the action to continue.")],
     journey: [N("Journey"), N("Forty stages. The conservatory keeps its own ledger.")],
     daily: [N("Daily Challenge"), N("Seven days, one table each. The rules change with the moon.")],
@@ -227,6 +233,61 @@ function listScreen(L: Layout, mode: Mode): void {
           } });
       }
     }, { width: w, spacing: 0 });
+    if (mode === "practice") { gap(12); practiceSetup(w); }
+  });
+}
+
+function tournamentScreen(L: Layout): void {
+  page(L, tr("Tournament"), (w) => {
+    const matches = tourMatchChoices[tourSetup.matches]!;
+    ui.style(__l10nStyle("lead")).paragraph(tr(matches === 1
+      ? "One match at a four-seat table. A win earns 3 championship points, second place 1."
+      : "Three matches at a four-seat table. A win earns 3 championship points, second place 1."), w);
+    gap(12);
+    const bw = Math.min(w, 500);
+    const choices = [
+      { id: "target", text: `${tr("Target score")} · ${T.TARGETS[tourSetup.target]}`, act: () => { tourSetup.target = (tourSetup.target + 1) % T.TARGETS.length; } },
+      { id: "matches", text: `${tr("Matches")} · ${tourMatchChoices[tourSetup.matches]}`, act: () => { tourSetup.matches = (tourSetup.matches + 1) % tourMatchChoices.length; } },
+      { id: "opponents", text: `${tr("Opponents")} · ${tr(tourOpponents[tourSetup.opponents]!)}`, act: () => { tourSetup.opponents = (tourSetup.opponents + 1) % tourOpponents.length; } },
+    ];
+    for (const c of choices) { button({ id: `tournament-${c.id}`, text: c.text, style: ["list-row"], width: bw, act: () => { audio.play("ui-click"); c.act(); } }); gap(4); }
+    gap(12);
+    button({ id: "tournament-start", text: tr("Start championship"), style: ["btn-big"], width: bw, act: () => { audio.play("ui-click"); startTournament(); } });
+  });
+}
+
+function practiceSetup(w: number): void {
+  const choices = [
+    { id: "pass", label: tr("Passing"), value: tr(practicePassCycles[practiceRules.pass]!.label), act: () => { practiceRules.pass = (practiceRules.pass + 1) % practicePassCycles.length; } },
+    { id: "eclipse", label: tr("Eclipse scoring"), value: tr(practiceRules.shooterBonus ? "Shooter −26" : "Opponents +26"), act: () => { practiceRules.shooterBonus = !practiceRules.shooterBonus; } },
+    { id: "jack", label: tr("J♦ scores −10"), value: tr(practiceRules.jackDiamonds ? "On" : "Off"), act: () => { practiceRules.jackDiamonds = !practiceRules.jackDiamonds; } },
+    { id: "queen", label: tr("Q♠ breaks hearts"), value: tr(practiceRules.queenBreaksHearts ? "On" : "Off"), act: () => { practiceRules.queenBreaksHearts = !practiceRules.queenBreaksHearts; } },
+  ];
+  for (const choice of choices) {
+    button({ id: `practice-${choice.id}`, text: `${choice.label} · ${choice.value}`, style: ["list-row"], width: Math.min(w, 500),
+      act: () => { audio.play("ui-click"); choice.act(); } });
+    gap(4);
+  }
+  gap(12);
+}
+
+function recordScreen(L: Layout): void {
+  const { stats: { played, winStreak, recorded }, achievements } = platform.getDoc().progress;
+  const { wins, losses, eclipseCount, totalScore } = recorded;
+  const count = wins + losses;
+  const lines = [
+    tr("Matches played: {n}", { n: played }),
+    tr("Wins: {n}", { n: wins }),
+    tr("Losses: {n}", { n: losses }),
+    tr("Win rate: {n}", { n: count ? `${Math.round(wins * 100 / count)}%` : "—" }),
+    tr("Average finishing score: {n}", { n: count ? (totalScore / count).toFixed(1) : "—" }),
+    tr("Eclipses taken: {n}", { n: eclipseCount }),
+    tr("Current win streak: {n}", { n: winStreak }),
+  ];
+  if (achievements["first-eclipse"]) lines.push(`✓ ${tr("Total Eclipse")}`);
+  if (played > count) lines.push(tr("Detailed results are available for {n} recorded matches.", { n: count }));
+  page(L, tr("Table record"), (w) => {
+    for (const line of lines) { para(line, w, ["body"]); gap(12); }
   });
 }
 
@@ -253,14 +314,15 @@ function playScreen(L: Layout): void {
   const s = sess!;
   const g = s.game;
   table.drawTableFront(g, bandTop, bandBottom,
-    g.heartsBroken ? tr("Round {n} · hearts broken", { n: g.round }) : tr("Round {n}", { n: g.round }), seatLabel);
+    g.heartsBroken ? tr("Round {n} · hearts broken", { n: g.round }) : g.round === 1 ? tr("Round {n} · lowest score wins", { n: g.round }) : tr("Round {n}", { n: g.round }), seatLabel,
+    (p) => (p > 0 ? tr(C.PERSONAS[(p - 1) % C.PERSONAS.length]!.tag) : ""));
   const compact = L.shortLand;
   const live = !app.paused && !s.lessonDone && g.phase !== "done";
   // Top: the level, the objective and the scores.
   const topW = Math.min(compact ? L.lw * 0.46 : L.lw * 0.7, 560, L.lw - 120);
   bandTop = toBand(ui.place("hud-top", { anchor: "top", y: compact ? 4 : 8 }, () => {
     ui.column("hud-top-col", () => {
-      para(levelTitle(), topW, ["obj-title", { text: { align: "center", ...(compact ? { size: 17 } : {}) } }], "obj-title");
+      para(levelTitle(), topW, ["obj-title", { text: { align: "center", ...(compact ? { size: 17 } : L.phone ? { size: 18 } : {}) } }], "obj-title");
       gap(2);
       para(objectiveText(), topW, ["objective", { text: { align: "center", ...(compact ? { size: 13 } : {}) } }], "objective");
       gap(compact ? 2 : 6);
@@ -294,6 +356,7 @@ function scores(width: number, compact: boolean): void {
     rows[rows.length - 1]!.push(it);
   }
   ui.column("scores", () => {
+    ui.style(...__l10nStyle([...style(false), { text: { size: compact ? 11 : 12 } }])).id("target-line").label(tr("Lowest score wins · match ends at {n} points", { n: g.cfg.threshold }));
     rows.forEach((row, ri) => ui.row(`srow-${ri}`, () => { row.forEach((it, i) => ui.style(...__l10nStyle(style(it.turn))).id(`score-${ri}-${i}`).label(it.text)); }, { spacing: 16, align: "center" }));
   }, { align: "center", spacing: 2 });
 }
@@ -314,6 +377,7 @@ function actions(compact: boolean, live: boolean): void {
   if (g.phase === "pass" && !g.passes[0]) {
     list.push({ id: "btn-pass", text: tr("Pass {n}/{total}", { n: s.passSel.length, total: g.cfg.passCount }), style: ["btn-primary", pad], act: passSelected });
   }
+  if (g.phase === "pass" && !g.passes[0] && !assistsOn()) list.push({ id: "btn-quick-pass", text: tr("Quick pass"), style: ["btn-act", pad], act: quickPass });
   if (assistsOn()) {
     list.push({ id: "btn-hint", text: tr("Hint"), style: ["btn-act", pad], act: doHint });
     list.push({ id: "btn-undo", text: tr("Undo"), style: ["btn-act", pad], act: doUndo });
@@ -327,30 +391,36 @@ function hand(L: Layout, live: boolean): void {
   const cards = g.hands[0]!;
   if (!cards.length) return;
   const small = L.lw <= 700;
-  const cw = small ? 44 : 74, ch = small ? 62 : 98, overlap = small ? 16 : 18;
+  const twoRows = small && cards.length > 9;
+  const cw = twoRows ? 60 : small ? 44 : 74, ch = twoRows ? 84 : small ? 62 : 98, overlap = small ? 16 : 18;
   const avail = L.lw - 16;
-  const step = cards.length > 1 ? Math.max(8, Math.min(cw - overlap, (avail - cw) / (cards.length - 1))) : cw;
   const myTurn = g.phase === "play" && g.actor === 0;
   const legal = myTurn ? R.legalPlays(g, 0) : [];
   const hc = ui.preferences().highContrast;
-  ui.row("hand", () => {
-    cards.forEach((card, i) => {
-      const last = i === cards.length - 1;
-      const w = last ? cw : step;
-      const sel = s.passSel.indexOf(card) >= 0;
-      const dim = myTurn && legal.indexOf(card) < 0;
-      const name = R.cardName(card);
-      const res = ui.id(`card-${card}`).widget(name, {
-        role: "button", size: { width: w, height: ch }, disabled: !live,
-        description: sel ? tr("Selected") : dim ? tr("Not playable") : "",
-        draw: (r, st) => {
-          const k = st.scale;
-          table.drawHandCard(r, cw * k, ch * k, w * k, { card, selected: sel, hint: s.hintCard === card, dim, hovered: st.hovered, small }, k, hc);
-        },
+  const rowOf = (id: string, row: number[]): void => {
+    const step = row.length > 1 ? Math.max(8, Math.min(twoRows ? cw - 4 : cw - overlap, (avail - cw) / (row.length - 1))) : cw;
+    ui.row(id, () => {
+      row.forEach((card, i) => {
+        const last = i === row.length - 1;
+        const w = last ? cw : step;
+        const sel = s.passSel.indexOf(card) >= 0;
+        const dim = myTurn && legal.indexOf(card) < 0;
+        const name = R.cardName(card);
+        const res = ui.id(`card-${card}`).widget(name, {
+          role: "button", size: { width: w, height: ch }, disabled: !live,
+          description: sel ? tr("Selected") : dim ? tr("Not playable") : "",
+          draw: (r, st) => {
+            const k = st.scale;
+            table.drawHandCard(r, cw * k, ch * k, w * k, { card, selected: sel, hint: s.hintCard === card, dim, hovered: st.hovered, small }, k, hc);
+          },
+        });
+        if (res.activated) pressed.push(() => handCard(card));
       });
-      if (res.activated) pressed.push(() => handCard(card));
-    });
-  }, { spacing: 0, align: "end", height: ch });
+    }, { spacing: 0, align: "end", height: ch });
+  };
+  if (!twoRows) { rowOf("hand", cards); return; }
+  const top = Math.ceil(cards.length / 2);
+  ui.column("hand", () => { rowOf("hand-0", cards.slice(0, top)); rowOf("hand-1", cards.slice(top)); }, { spacing: 4, align: "center" });
 }
 
 // ------------------------------------------------------------------ overlays
@@ -386,8 +456,9 @@ function pauseOverlay(L: Layout): void {
   const stillOpen = overlay("pause", L, true, SCRIM, tr("Paused"), 0.09, () => {
     menuButtons(L, [
       { id: "btn-resume", text: tr("Resume"), style: ["btn-big"], big: true, act: () => setPaused(false) },
+      { id: "btn-pause-fast", text: `${tr("Fast AI")} · ${tr(pace.fast ? "On" : "Off")}`, style: ["btn"], act: () => { audio.play("ui-click"); pace.fast = !pace.fast; } },
       { id: "btn-pause-settings", text: tr("Settings"), style: ["btn"], act: () => { audio.play("ui-click"); __l10nOptions(); } },
-      { id: "btn-leave", text: tr("Leave to title"), style: ["btn"], act: leaveToTitle },
+      { id: "btn-leave", text: tr("Save and leave"), style: ["btn"], act: parkTable },
     ]);
   });
   // Back (Escape, East) closes it, except on the frame the same press opened it.
@@ -408,6 +479,25 @@ function lessonOverlay(L: Layout): void {
   });
 }
 
+function tournamentStandings(w: number): void {
+  const t = tour!;
+  gap(14);
+  para(tr("Match {n} of {total} complete.", { n: t.results.length, total: t.matchCount }), w, ["overlay-p", { text: { align: "center" } }], "tour-progress");
+  gap(6);
+  const last = t.results[t.results.length - 1];
+  if (last) { para(last.points[0] === 1 ? tr("You earned 1 championship point this match.") : tr("You earned {n} championship points this match.", { n: last.points[0] }), w, ["goal-line", { text: { align: "center" } }], "tour-earned"); gap(6); }
+  para(tr("Championship standings"), w, ["overlay-p", { text: { align: "center" } }], "tour-standings");
+  T.standings(t).forEach((r) => {
+    ui.style(__l10nStyle(r.seat === 0 ? "score-row-winner" : "score-row")).id(`standing-${r.seat}`)
+      .label(tr("{rank}. {seat}: {pts} championship pts · {total} penalty pts", { rank: r.rank, seat: seatLabel(r.seat), pts: r.points, total: r.total }));
+  });
+  if (t.complete) {
+    gap(10);
+    const champs = T.champions(t);
+    para(champs.includes(0) ? tr("You are the champion!") : tr("{seat} is the champion.", { seat: champs.map(seatLabel).join(" · ") }), w, ["goal-done", { text: { align: "center" } }], "tour-champion");
+  }
+}
+
 function resultsOverlay(L: Layout): void {
   const s = sess!, g = s.game, t = g.terminal!;
   const head = t.winners.indexOf(0) >= 0 ? tr("You win the table.") : tr("{seat} takes the table.", { seat: seatLabel(t.winner) });
@@ -421,6 +511,13 @@ function resultsOverlay(L: Layout): void {
       t.scores.forEach((sc, p) => {
         ui.style(__l10nStyle(t.winners.indexOf(p) >= 0 ? "score-row-winner" : "score-row")).id(`result-${p}`).label(tr("{seat}: {score}", { seat: seatLabel(p), score: sc }));
       });
+      gap(8);
+      para(tr("Lowest score wins."), w, ["overlay-p", { text: { align: "center" } }], "lowest-wins");
+      {
+        const hearts = g.roundSummaries.reduce((n, r) => n + (r.hearts ? r.hearts[0]! : 0), 0);
+        para(tr("You took {h} hearts and {q} Q♠", { h: hearts, q: g.stats.queensTaken[0]! }), w, ["overlay-p", { text: { align: "center" } }], "my-breakdown");
+      }
+      if (s.mode === "tournament" && tour) tournamentStandings(w);
       if (s.met !== null) {
         gap(10);
         para(tr(s.met ? "{goal} — achieved" : "{goal} — not met", { goal: goalText() }), w, [s.met ? "goal-done" : "goal-failed", { text: { align: "center" } }], "goal-line");
@@ -431,8 +528,9 @@ function resultsOverlay(L: Layout): void {
       }
     }, { align: "center", width: w, spacing: 2 });
     gap(16);
+    const tourOn = s.mode === "tournament" && tour;
     menuButtons(L, [
-      { id: "btn-again", text: tr("Play again"), style: ["btn-big"], big: true, act: playAgain },
+      { id: "btn-again", text: tourOn ? (tour!.complete ? tr("New championship") : tr("Next match")) : tr("Play again"), style: ["btn-big"], big: true, act: playAgain },
       { id: "btn-leave-results", text: tr("Leave to title"), style: ["btn"], act: leaveToTitle },
     ]);
   });
@@ -443,8 +541,9 @@ function toasts(L: Layout): void {
   const w = Math.min(560, L.lw - 32);
   const tt = toastState.text;
   if (tt && app.screen === "play") {
-    const h = H("toast", 40);
-    ui.place("toast", { anchor: "top", y: Math.max(0, L.lh * 0.46 - h / 2) }, () => {
+    // Over the hand's top edge, never on the trick cards in the middle of the table.
+    const above = bandBottom ? Math.max(4, L.lh - bandBottom.t + 6) : L.lh * 0.3;
+    ui.place("toast", { anchor: "bottom", y: above }, () => {
       track("toast", ui.style(__l10nStyle("toast")).column("toast-box", () => { para(tt(), w - 36, ["toast-text", { text: { align: "center" } }], "toast-text"); }, { align: "center" }));
     });
   }

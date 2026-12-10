@@ -22,6 +22,7 @@ function contentKeys() {
   for (const c of Content.JOURNEY.concat(Content.CHALLENGES, Content.PRACTICE)) keys.push(c.name);
   for (const l of Content.tutorialLessons()) keys.push(l.title);
   keys.push(...Object.values(Content.GOAL_TEXT));
+  for (const persona of Content.PERSONAS) keys.push(persona.tag);
   for (const a of Content.ACHIEVEMENTS) keys.push(a.name);
   for (const line of read('js/rules.js').split('\n').filter((l) => /\bwhy2? = |^\s+: /.test(l))) {
     for (const m of line.matchAll(/'((?:[^'\\]|\\.)*)'/g)) if (/[A-Za-z] /.test(m[1])) keys.push(m[1]);

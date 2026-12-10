@@ -69,6 +69,6 @@ frames 10
 key Escape 1
 until 30 Paused
 frames 10
-click =Leave to title
+click =Save and leave
 until 60 =Play
 frames 10

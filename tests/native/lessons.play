@@ -49,7 +49,7 @@ until 600 Lesson complete.
 frames 10
 expect Catch the Eclipse — done.
 click =Next lesson
-until 120 Your turn
+until 120 Play a card, then press Undo to take it back.
 frames 10
 click =5♣
 frames 10

@@ -160,3 +160,17 @@ until 120 Pass 0/3
 frames 10
 expect You: 0
 save journey-again
+key Escape 1
+until 60 =Paused
+frames 8
+click =Save and leave
+until 120 =Play
+frames 8
+click =Table record
+until 90 Matches played: 1
+expect Wins: 1
+expect Losses: 0
+expect Win rate: 100%
+expect Average finishing score: 1.0
+frames 8
+save journey-record
