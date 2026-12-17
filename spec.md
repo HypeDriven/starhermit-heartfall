@@ -17,7 +17,7 @@ burns out — unless you can take *every* penalty and turn the night inside out.
 | Genre | Trick-taking card game (Hearts family), single-player vs. AI |
 | Players | 1 human (seat 0) + 1–3 AI seats; tables of 2, 3 or 4 |
 | Session length | 90 s (a Learn lesson) to ~12 min (a 100-point Journey match); one round is ~60–90 s |
-| Platforms | A StarHermit engine script game (engine 1.62.0, host API 1.62): played natively by the StarHermit client and in browsers by the engine's web runtime, desktop and mobile, portrait and landscape; offline-capable |
+| Platforms | A StarHermit engine script game (engine 1.71.0, host API 1.70): played natively by the StarHermit client and in browsers by the engine's web runtime, desktop and mobile, portrait and landscape; offline-capable |
 | Rendering | `starhermit:draw` for the painted table, its light, fireflies, seat labels and trick cards (faces painted once into `starhermit:canvas` canvases); `starhermit:ui` (immediate mode) for every screen, the HUD, the hand and the overlays. Looks per graphics level (§8) |
 | Audio | `starhermit:audio`: 20 authored Opus one-shots on the effects/interface buses + the ambient pad, rendered once into a seamless loop, on the music bus |
 | Persistence | The runtime's save (`starhermit:storage` `saves`): progress on the device and, signed in, in the player's cloud slot |
@@ -26,7 +26,7 @@ burns out — unless you can take *every* penalty and turn the night inside out.
 
 | Path | Contents |
 |---|---|
-| `starhermit.txt` | Manifest: name, description, owner, `server=score-script.js`, version, contentVersion, cover, `launch=index.html`, `engine.*` (api 1, entry `native/main.ts`, version 1.62.0, minor 62, capabilities platform/storage/clipboard), `control.*` keys and `engine.gamepad.*` pads |
+| `starhermit.txt` | Manifest: name, description, owner, `server=score-script.js`, version, contentVersion, cover, `launch=index.html`, `engine.*` (api 1, entry `native/main.ts`, version 1.71.0, minor 70, capabilities platform/storage/clipboard), `control.*` keys and `engine.gamepad.*` pads |
 | `index.html`, `starhermit-files.json` | The engine's web loader and file index, written by `npm run package` (`starhermit package --web .`); never edited by hand |
 | `native/main.ts` | Entry: navigation, the match session (passes, plays, AI seats on fixed steps, hint/undo, lesson goals), results, achievements, leaderboard posting, input actions, lifecycle |
 | `native/screens.ts` | Every screen and overlay as `starhermit:ui`: title, modes, the lists, tournament setup, Help, the play HUD and hand, pause / lesson / results overlays, toasts |
@@ -678,11 +678,13 @@ The string tables include complete regional variants for `fr-BE`, `de-BE`, `en-S
 
 <!-- regional-localization:end -->
 
-## Engine 1.62.0
+## Engine 1.71.0
 
-The game pins StarHermit 1.62.0 (host API minor 62). Browser play uses that web runtime on WebGPU, or WebGL 2 where WebGPU is missing. `engine.pipelines=async` keeps pipeline creation off the frame, including the 1.57 hold of up to 10 seconds. `engine.ray_tracing=auto` and `engine.textures.compress=bc` are unchanged. Packaging writes block-compressed texture copies and keeps the original images. The help screen replays through retained native UI while its contents, options, layout and key bindings are unchanged. Native play retains the engine's synchronous pipeline behavior.
+The game pins StarHermit 1.71.0 (host API minor 70). Browser play uses that web runtime on WebGPU, or WebGL 2 where WebGPU is missing. `engine.pipelines=async` keeps pipeline creation off the frame, including the 1.57 hold of up to 10 seconds. `engine.ray_tracing=auto` and `engine.textures.compress=bc` are unchanged. Packaging writes block-compressed texture copies and keeps the original images. The help screen replays through retained native UI while its contents, options, layout and key bindings are unchanged. Native play retains the engine's synchronous pipeline behavior.
 
 No manifest memory limit is set, so 1.62 derives the gpu, mesh, image, heap and instance budgets from the device and the graphics level, and fits file textures to that level (the table plate, key art and eclipse image). Canvas card faces are not fitted. `engine.limits.instances` and the higher 1.61 ceilings are not raised: the table is 2D and stays inside the standing caps. Per-level `engine.limits.at` lines are not set.
+
+The 1.63–1.71 changes (browser image and GPU ceilings that follow the device, Auto memory that settles per game and display size, Auto level prewarm and stepping, deferred shader modules, `InstancedMesh.dispose()`, fed pipelines, `?render-debug=pipelines`) need no game code: the table has no instanced pools and no 3D pipelines to feed, and no idle, attract or gallery mode exists, so there is no idle HUD or cursor to hide.
 
 Reviewed and not adopted, because this is a 2D card table with no 3D scene, weather, volumes, models or rooms: 1.57 volume-layer veiling, view-ray fades and `renderer.capabilities.sceneColor`; 1.58 rain, sky override, aerial functions, lens flare, near-field bokeh, exposure readback, spot-shadow atlas, penumbra and surface hooks; 1.59 `input.deviceOrientation()` and motion sensors (portrait and landscape already follow the window); 1.60 `starhermit:runs`, DataTexture region uploads, search lists, context menus, model residency and `starhermit:rooms`.
 
