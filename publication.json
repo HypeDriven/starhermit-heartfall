@@ -12,7 +12,7 @@
     "metadataSource": "starhermit.txt",
     "createdAt": "2026-09-01T07:01:01.318254+00:00",
     "coverArtSource": "manifest",
-    "coverArtUpdatedAt": "2026-12-17T14:25:23.828355+00:00",
+    "coverArtUpdatedAt": "2026-12-18T17:05:50.217942+00:00",
     "submittedByUserId": "2712e04e-461b-4d23-81ae-e40b429128a8",
     "submittedByUsername": "starhermit",
     "hosting": {
@@ -22,9 +22,9 @@
       "pinnedCommitSha": null,
       "deployedCommitSha": null,
       "deployError": null,
-      "deployedAt": "2026-12-17T14:25:23.814911+00:00",
+      "deployedAt": "2026-12-18T17:05:50.206691+00:00",
       "externalLaunchUrl": null,
-      "engineVersion": "1.71.0",
+      "engineVersion": "1.72.0",
       "deployWarning": null
     },
     "description": "Pass cards, follow suit, and avoid penalty cards or shoot the moon in a classic game of Hearts.",
@@ -36,10 +36,10 @@
     "links": [],
     "isDisabled": false
   },
-  "publishedAt": "2026-12-17T14:25:23.944Z",
-  "sourceCommit": "a4d059c3b5fa2644cf82bdcf1ce5d127bca972e1",
-  "bytesReceived": 5829179,
-  "archiveSha256": "8379f1e2e595ed76dfff91e22d475117da9c8cdb1fe4211f4a664fcb56dcc4d2",
+  "publishedAt": "2026-12-18T17:05:50.341Z",
+  "sourceCommit": "677abaa026a1fc047be3a5fb16536c621ee67175",
+  "bytesReceived": 5829198,
+  "archiveSha256": "d69eddad1dc22057b85cf11a772215e38325089bb1c9fc18720969d4f7329d66",
   "indexSha256": "7ac2c49247b6d0ef5067e84209d0cdf7e1d6b66727edc09aa455eb643214417d",
   "result": {
     "staged": false,
@@ -48,10 +48,10 @@
     "clientPublished": true,
     "serverImageLoaded": false,
     "imageDigest": null,
-    "bytesReceived": 5829179,
+    "bytesReceived": 5829198,
     "mode": "replace",
     "filesRemoved": 0,
-    "engineVersion": "1.71.0",
+    "engineVersion": "1.72.0",
     "deployWarning": null
   },
   "liveVerification": {
